@@ -171,9 +171,7 @@ def artifact_dir(experiment_id: int, variation_id: int) -> Path:
     return ARTIFACTS_DIR / str(experiment_id) / str(variation_id)
 
 
-def parse_task_file(task_path: Path) -> dict:
-    """Parse task markdown with optional YAML frontmatter."""
-    text = task_path.read_text(encoding="utf-8")
+def _parse_frontmatter(text: str) -> tuple[dict[str, str], str]:
     meta: dict[str, str] = {}
     body = text
 
@@ -187,23 +185,112 @@ def parse_task_file(task_path: Path) -> dict:
                 meta[key.strip()] = value.strip()
             body = parts[2].lstrip("\n")
 
-    try:
-        experiment_id = int(meta["experiment_id"])
-        variation_id = int(meta["variation_id"])
-    except KeyError as exc:
-        raise ValueError(
-            f"Task file must include frontmatter: experiment_id, variation_id. Missing: {exc.args[0]}"
-        ) from exc
+    return meta, body
+
+
+def _optional_int(value: str | None) -> int | None:
+    if value is None:
+        return None
+    cleaned = value.strip()
+    if not cleaned or cleaned.lower() in ("null", "none", "~"):
+        return None
+    return int(cleaned)
+
+
+def experiment_scope_class(experiment_id: int) -> str:
+    """Root CSS class for variation code: otp-{experiment_id}."""
+    return f"otp-{experiment_id}"
+
+
+def overall_revenue_metric() -> dict:
+    return {
+        "aggregator": "sum",
+        "field": "revenue",
+        "scope": "visitor",
+        "winning_direction": "increasing",
+    }
+
+
+def upsert_task_frontmatter(task_path: Path, updates: dict[str, str]) -> None:
+    text = task_path.read_text(encoding="utf-8")
+    meta, body = _parse_frontmatter(text)
+
+    if "optimizely_project_id" in updates and "OPTIMIZELY_PROJECT_ID" in meta:
+        meta.pop("OPTIMIZELY_PROJECT_ID", None)
+
+    for key, value in updates.items():
+        meta[key] = value
+
+    ordered_keys = [
+        "optimizely_project_id",
+        "experiment_id",
+        "variation_id",
+        "publish",
+    ]
+    lines = ["---"]
+    seen: set[str] = set()
+    for key in ordered_keys:
+        if key in meta:
+            lines.append(f"{key}: {meta[key]}")
+            seen.add(key)
+    for key, value in meta.items():
+        if key not in seen:
+            lines.append(f"{key}: {value}")
+    lines.append("---")
+    task_path.write_text("\n".join(lines) + "\n\n" + body.lstrip("\n"), encoding="utf-8")
+
+
+def _post_resource(session: requests.Session, path: str, payload: dict) -> dict:
+    response = session.post(f"{API_BASE_URL}{path}", json=payload, timeout=30)
+    if not response.ok:
+        raise OptimizelyAPIError(response.status_code, _format_error(response))
+    data = response.json()
+    if not isinstance(data, dict):
+        raise OptimizelyAPIError(response.status_code, "Unexpected response format.")
+    return data
+
+
+def parse_task_file(task_path: Path) -> dict:
+    """Parse task markdown with optional YAML frontmatter."""
+    text = task_path.read_text(encoding="utf-8")
+    meta, body = _parse_frontmatter(text)
+
+    project_id = _optional_int(
+        meta.get("optimizely_project_id") or meta.get("OPTIMIZELY_PROJECT_ID")
+    )
+    if project_id is None:
+        project_id = env_int("OPTIMIZELY_PROJECT_ID")
+
+    experiment_id = _optional_int(meta.get("experiment_id"))
+    variation_id = _optional_int(meta.get("variation_id"))
 
     publish = meta.get("publish", "false").lower() in ("true", "1", "yes")
     return {
+        "project_id": project_id,
         "experiment_id": experiment_id,
         "variation_id": variation_id,
         "publish": publish,
         "target_url": meta.get("target_url", "").strip() or None,
         "body": body,
         "task_path": task_path,
+        "meta": meta,
     }
+
+
+def require_task_ids(task: dict, *, action: str) -> tuple[int, int]:
+    experiment_id = task.get("experiment_id")
+    variation_id = task.get("variation_id")
+    if experiment_id is None or variation_id is None:
+        missing = []
+        if experiment_id is None:
+            missing.append("experiment_id")
+        if variation_id is None:
+            missing.append("variation_id")
+        raise ValueError(
+            f"Action '{action}' requires frontmatter: {', '.join(missing)}. "
+            "Run `setup` first or fill in the IDs."
+        )
+    return experiment_id, variation_id
 
 
 def fetch_dom_html(url: str, *, device: str = "") -> str:
@@ -226,10 +313,14 @@ def prepare_bundle(
     session: requests.Session,
     *,
     task_path: Path,
-    experiment_id: int,
-    variation_id: int,
+    experiment_id: int | None = None,
+    variation_id: int | None = None,
+    task: dict | None = None,
 ) -> Path:
-    import shutil
+    if task is not None:
+        experiment_id, variation_id = require_task_ids(task, action="prepare")
+    elif experiment_id is None or variation_id is None:
+        raise ValueError("prepare_bundle requires experiment_id and variation_id.")
 
     experiment = get_experiment_raw(session, experiment_id)
     variation = find_variation(experiment, variation_id)
@@ -241,19 +332,9 @@ def prepare_bundle(
     bundle = artifact_dir(experiment_id, variation_id)
     bundle.mkdir(parents=True, exist_ok=True)
 
-    dest_task = bundle / "task.md"
-    if task_path.resolve() != dest_task.resolve():
-        shutil.copy2(task_path, dest_task)
-
     task_meta = parse_task_file(task_path)
     dom_url = task_meta.get("target_url") or preview_url
-    device = ""
-    if dest_task.is_file():
-        frontmatter = dest_task.read_text(encoding="utf-8").split("---", 2)
-        if len(frontmatter) >= 2:
-            for line in frontmatter[1].splitlines():
-                if line.strip().startswith("device:"):
-                    device = line.split(":", 1)[1].strip()
+    device = task_meta.get("meta", {}).get("device", "")
 
     (bundle / "dom.html").write_text(
         fetch_dom_html(dom_url, device=device), encoding="utf-8"
@@ -265,12 +346,19 @@ def prepare_bundle(
 
     from dom_matcher import build_element_map_md
 
-    source_task = dest_task if dest_task.is_file() else task_path
-    task_body = parse_task_file(source_task)["body"]
+    task_body = task_meta["body"]
     element_map = build_element_map_md(
         task_body,
         (bundle / "dom.html").read_text(encoding="utf-8"),
         target_url=dom_url,
+    )
+    scope_class = experiment_scope_class(experiment_id)
+    element_map += (
+        "\n## Scope class (bắt buộc)\n\n"
+        f"- Class cha: `{scope_class}` (`otp-{{experiment_id}}`)\n"
+        f"- JS: thêm `{scope_class}` lên **block cha** đang chỉnh\n"
+        f"- CSS: mọi selector phải bắt đầu từ `.{scope_class}`\n"
+        "- Mục đích: tránh ảnh hưởng nội dung gốc hoặc vùng khác trên trang\n"
     )
     (bundle / "element-map.md").write_text(element_map, encoding="utf-8")
 

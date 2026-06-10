@@ -1,0 +1,24 @@
+/* Target: 5th section.content__wrapper — accordion | Scope: otp-6638823294107648 */
+.otp-6638823294107648 h3.content__subhead.otp-6638823294107648__accordion-head {
+  cursor: pointer;
+  position: relative;
+  padding-right: 1.75em;
+  user-select: none;
+}
+
+.otp-6638823294107648 h3.content__subhead.otp-6638823294107648__accordion-head::after {
+  content: "+";
+  position: absolute;
+  right: 0;
+  top: 0;
+  font-weight: 700;
+  line-height: inherit;
+}
+
+.otp-6638823294107648 h3.content__subhead.otp-6638823294107648__accordion-head[aria-expanded="true"]::after {
+  content: "−";
+}
+
+.otp-6638823294107648 ul.otp-6638823294107648__accordion-panel[hidden] {
+  display: none !important;
+}

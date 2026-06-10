@@ -7,3 +7,10 @@ Get Experiment results: https://docs.developers.optimizely.com/web-experimentati
 Get a sharable link for the experiment's results page: https://docs.developers.optimizely.com/web-experimentation/reference/get_experiment_results_share_link
 Get Experiment results time series: https://docs.developers.optimizely.com/web-experimentation/reference/get_experiment_timeseries
 Get Experiment results as a CSV: https://docs.developers.optimizely.com/web-experimentation/reference/get_experiment_results_csv
+
+List Audiences: https://docs.developers.optimizely.com/web-experimentation/reference/list_audiences
+Create an Audience: https://docs.developers.optimizely.com/web-experimentation/reference/create_audience
+Read an Audience: https://docs.developers.optimizely.com/web-experimentation/reference/get_audience
+Update an Audience: https://docs.developers.optimizely.com/web-experimentation/reference/update_audience
+
+

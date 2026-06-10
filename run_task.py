@@ -2,8 +2,9 @@
 """
 Run Optimizely task workflow (chỉ file .md).
 
-  python3 run_task.py tasks/example-task.md prepare   # fetch dom + current code
-  python3 run_task.py tasks/example-task.md apply     # push variation.js/css to API
+  python3 run_task.py tasks/example-task.md setup    # tạo/cấu hình experiment
+  python3 run_task.py tasks/example-task.md prepare  # fetch dom + current code
+  python3 run_task.py tasks/example-task.md apply    # push variation.js/css to API
 
 Excel → MD: dùng excel_to_task.py (bước duyệt riêng), sau đó chạy lệnh trên với .md.
 """
@@ -24,7 +25,9 @@ from optimizely_client import (
     parse_task_file,
     prepare_bundle,
     print_json,
+    require_task_ids,
 )
+from task_workflow import parse_workflow, run_setup
 
 
 def main() -> int:
@@ -38,8 +41,8 @@ def main() -> int:
     )
     parser.add_argument(
         "action",
-        choices=("prepare", "apply"),
-        help="prepare = fetch DOM; apply = update variation on API",
+        choices=("setup", "prepare", "apply"),
+        help="setup = configure experiment; prepare = fetch DOM; apply = update variation",
     )
     parser.add_argument("--token", default=os.environ.get("OPTIMIZELY_API_TOKEN"))
     parser.add_argument("--dry-run", action="store_true")
@@ -57,7 +60,7 @@ def main() -> int:
         print(
             "Error: run_task.py chỉ nhận file .md.\n"
             "  Bước 1 — convert Excel: python3 excel_to_task.py <file.xlsx>\n"
-            "  Bước 2 — duyệt tasks/<tên>.md, rồi: python3 run_task.py tasks/<tên>.md prepare",
+            "  Bước 2 — duyệt tasks/<tên>.md, rồi: python3 run_task.py tasks/<tên>.md setup",
             file=sys.stderr,
         )
         return 1
@@ -69,15 +72,28 @@ def main() -> int:
         task_path = args.task.resolve()
         task = parse_task_file(task_path)
         session = create_session(args.token)
-        bundle = artifact_dir(task["experiment_id"], task["variation_id"])
 
-        if args.action == "prepare":
-            bundle = prepare_bundle(
+        if args.action == "setup":
+            workflow = parse_workflow(task["body"])
+            result = run_setup(
                 session,
                 task_path=task_path,
-                experiment_id=task["experiment_id"],
-                variation_id=task["variation_id"],
+                task=task,
+                workflow=workflow,
+                dry_run=args.dry_run,
             )
+            if args.dry_run:
+                print_json(result)
+            else:
+                print("SETUP_OK")
+                print_json(result)
+            return 0
+
+        experiment_id, variation_id = require_task_ids(task, action=args.action)
+        bundle = artifact_dir(experiment_id, variation_id)
+
+        if args.action == "prepare":
+            bundle = prepare_bundle(session, task_path=task_path, task=task)
             print(f"PREPARE_OK {bundle}")
             print(f"DOM: {bundle / 'dom.html'}")
             print(f"MAP: {bundle / 'element-map.md'}")
@@ -85,8 +101,8 @@ def main() -> int:
         else:
             result = apply_bundle(
                 session,
-                experiment_id=task["experiment_id"],
-                variation_id=task["variation_id"],
+                experiment_id=experiment_id,
+                variation_id=variation_id,
                 bundle=bundle,
                 publish=task["publish"],
                 dry_run=args.dry_run,
@@ -98,7 +114,7 @@ def main() -> int:
                 print_json(
                     {
                         "experiment_id": result.get("id"),
-                        "variation_id": task["variation_id"],
+                        "variation_id": variation_id,
                         "status": result.get("status"),
                         "published": task["publish"],
                     }

@@ -1,0 +1,29 @@
+/* Target: 4th section.content__wrapper — p.mgnb2 clamp | Scope: otp-6638823294107648 */
+.otp-6638823294107648 p.mgnb2.otp-6638823294107648__clamp-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  cursor: pointer;
+  position: relative;
+}
+
+.otp-6638823294107648 p.mgnb2.otp-6638823294107648__clamp-text:not(.otp-6638823294107648__is-expanded)::after {
+  content: "...";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  padding-left: 0.5em;
+  background: linear-gradient(to right, transparent, #fff 40%);
+}
+
+.otp-6638823294107648 p.mgnb2.otp-6638823294107648__clamp-text.otp-6638823294107648__is-expanded {
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+  cursor: pointer;
+}
+
+.otp-6638823294107648 p.mgnb2.otp-6638823294107648__clamp-text.otp-6638823294107648__is-expanded::after {
+  content: none;
+}

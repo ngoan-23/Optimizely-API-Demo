@@ -24,6 +24,13 @@ ROOT_DIR = Path(__file__).resolve().parent
 TASKS_DIR = ROOT_DIR / "tasks"
 
 META_LABELS: dict[str, tuple[str, ...]] = {
+    "optimizely_project_id": (
+        "optimizely_project_id",
+        "optimizely project id",
+        "project_id",
+        "project id",
+        "プロジェクトid",
+    ),
     "experiment_id": ("experiment_id", "experiment id", "実験id", "エクスペリメントid"),
     "variation_id": ("variation_id", "variation id", "バリエーションid"),
     "publish": ("publish", "公開", "publishする"),
@@ -306,15 +313,20 @@ def _render_task_md(
     sheet_name: str,
     publish: bool,
 ) -> str:
-    exp_id = meta["experiment_id"]
-    var_id = meta["variation_id"]
+    exp_id = meta.get("experiment_id", "")
+    var_id = meta.get("variation_id", "")
+    project_id = meta.get("optimizely_project_id", "")
     target_url = meta.get("target_url") or target.url
     device = meta.get("ctx_対象デバイス") or target.device
     product = meta.get("ctx_商材", "")
     page = meta.get("ctx_対象ページ") or target.name
+    page_name = target.page_name or page or "Page"
+    audience_name = target.audience or "PC"
+    experiment_name = product or page or excel_path.stem
 
     lines: list[str] = [
         "---",
+        f"optimizely_project_id: {project_id}",
         f"experiment_id: {exp_id}",
         f"variation_id: {var_id}",
         f"publish: {'true' if publish else 'false'}",
@@ -326,11 +338,61 @@ def _render_task_md(
         f"page: {page}",
         "---",
         "",
-        "# Task specification",
+        "# Workflow",
         "",
-        "> **Duyệt file này** trước khi tiếp tục. Khi đã OK, kéo file `.md` vào chat.",
+        "## 1. Create Experiment",
         "",
-        "## 1. Tóm tắt task",
+        f"Name: {experiment_name}",
+        "",
+        "## 2. Configure Activation",
+        "",
+        "Mode: new",
+        f"Name: {page_name}",
+        f"Target URL: {target_url}",
+        "",
+        "## 3. Configure Audiences",
+        "",
+    ]
+
+    if audience_name and "1080" in audience_name:
+        lines.extend(
+            [
+                "Mode: new",
+                f"Name: {audience_name}",
+                "Type: Custom Javascript",
+                "Condition:",
+                "screen.width < 1080",
+                "",
+            ]
+        )
+    else:
+        lines.extend(
+            [
+                "Mode: existing",
+                f"Name: {audience_name or 'PC'}",
+                "",
+            ]
+        )
+
+    lines.extend(
+        [
+            "## 4. Create Metrics",
+            "",
+            "Type: Overall Revenue",
+            "",
+            "## 5. Create or Update Variations",
+            "",
+            "Variation name: Variation #1",
+            "",
+            "---",
+            "",
+            "# Task specification",
+            "",
+            "> **Duyệt file này** trước khi tiếp tục. Khi đã OK, kéo file `.md` vào chat.",
+            "",
+            "## 1. Tóm tắt task",
+        ]
+    )
         "",
         f"**Mục tiêu:** Trên LP **{product or page}** ({device or 'SP'}), thay đổi hành vi link",
     ]
@@ -457,18 +519,20 @@ def _render_task_md(
             "",
             "| Key | Value |",
             "|---|---|",
-            f"| experiment_id | `{exp_id}` |",
-            f"| variation_id | `{var_id}` |",
+            f"| optimizely_project_id | `{project_id or '(điền hoặc dùng .env)'}` |",
+            f"| experiment_id | `{exp_id or '(để trống → setup tạo mới)'}` |",
+            f"| variation_id | `{var_id or '(để trống → setup tạo mới)'}` |",
             f"| publish | `{str(publish).lower()}` |",
             "",
             f"## {section_num + 1}. Bước tiếp theo (sau khi duyệt)",
             "",
             "1. Kéo file `.md` này vào chat",
-            "2. Cursor tự `prepare` → tạo `dom.html`, `element-map.md`",
-            "3. **Xác nhận** selector trong `element-map.md` + `dom.html` khớp mục 3–4 ở trên",
-            "4. Sinh `variation.js` / `variation.css` → `apply`",
+            "2. Cursor tự `setup` (nếu chưa có experiment/variation ID)",
+            "3. Cursor tự `prepare` → tạo `dom.html`, `element-map.md`",
+            "4. **Xác nhận** selector trong `element-map.md` + `dom.html` khớp mục element ở trên",
+            "5. Sinh `variation.js` / `variation.css` → `apply`",
             "",
-            "**Không apply** nếu element-map trỏ sang selector khác mục 4 mà không có lý do rõ ràng.",
+            "**Không apply** nếu element-map trỏ sang selector khác mục element mà không có lý do rõ ràng.",
             "",
         ]
     )
@@ -503,17 +567,12 @@ def convert_excel_to_task(
 
     _import_load_dotenv()()
     for key, env_name in (
+        ("optimizely_project_id", "OPTIMIZELY_PROJECT_ID"),
         ("experiment_id", "OPTIMIZELY_EXPERIMENT_ID"),
         ("variation_id", "OPTIMIZELY_VARIATION_ID"),
     ):
         if not meta.get(key) and os.environ.get(env_name):
             meta[key] = os.environ[env_name]
-
-    for key in ("experiment_id", "variation_id"):
-        if key not in meta:
-            raise ValueError(
-                f"Missing '{key}'. Add to sheet 施策 or set {key.upper()} in .env."
-            )
 
     if not meta.get("target_url") and target.url:
         meta["target_url"] = target.url

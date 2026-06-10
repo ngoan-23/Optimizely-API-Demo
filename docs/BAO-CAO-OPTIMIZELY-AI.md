@@ -271,7 +271,7 @@ Demo với task từ **file Excel** (ví dụ `disney-accordion`) cho thấy:
    - Optimizely API (api.optimizely.com)
    - Playwright (fetch dom.html)
 
-**Artifacts** (`artifacts/{experiment_id}/{variation_id}/`) là bộ file trung gian giữa prepare và apply — AI và người review cùng làm việc trên task.md, dom.html, element-map.md, variation.js, variation.css.
+**Tasks** (`tasks/`) chứa file import (.md, .xlsx). **Artifacts** (`artifacts/{experiment_id}/{variation_id}/`) chỉ chứa output kỹ thuật từ prepare — dom.html, element-map.md, variation.js, variation.css (không copy task .md/.xlsx).
 
 ---
 

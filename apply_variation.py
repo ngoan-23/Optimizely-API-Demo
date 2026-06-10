@@ -13,6 +13,7 @@ from optimizely_client import (
     load_dotenv,
     parse_task_file,
     print_json,
+    require_task_ids,
 )
 
 
@@ -25,15 +26,16 @@ def main() -> int:
     task_path = Path(sys.argv[1])
     try:
         task = parse_task_file(task_path)
+        experiment_id, variation_id = require_task_ids(task, action="apply")
         token = os.environ.get("OPTIMIZELY_API_TOKEN")
         if not token:
             raise ValueError("OPTIMIZELY_API_TOKEN required")
         session = create_session(token)
         result = apply_bundle(
             session,
-            experiment_id=task["experiment_id"],
-            variation_id=task["variation_id"],
-            bundle=artifact_dir(task["experiment_id"], task["variation_id"]),
+            experiment_id=experiment_id,
+            variation_id=variation_id,
+            bundle=artifact_dir(experiment_id, variation_id),
             publish=task["publish"],
         )
         print("Variation updated.")

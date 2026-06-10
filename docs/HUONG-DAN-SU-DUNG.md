@@ -8,26 +8,28 @@ Tài liệu mô tả cách tạo task, chạy workflow prepare → sinh code →
 
 ## 1. Tổng quan workflow
 
-Có **hai luồng** chính:
+Chi tiết định dạng file task: [TASK-WORKFLOW.md](./TASK-WORKFLOW.md).
+
+Có **hai luồng** đầu vào; phần chung sau khi có `tasks/*.md`:
 
 ```mermaid
 flowchart TD
-    A[Tạo task] --> B{Nguồn task?}
-    B -->|Excel .xlsx| C[excel_to_task.py]
-    C --> D[Duyệt tasks/*.md]
-    B -->|Tự viết .md| D
-    D --> E[run_task.py prepare]
-    E --> F[Đọc dom.html + element-map.md]
-    F --> G[Sinh variation.js / variation.css]
-    G --> H[run_task.py apply]
-    H --> I[Variation cập nhật trên Optimizely]
+    A[Tạo task .md] --> B{experiment_id trống?}
+    B -->|Có| C[run_task.py setup]
+    B -->|Không| D[run_task.py prepare]
+    C --> D
+    D --> E[Đọc dom.html + element-map.md]
+    E --> F[Sinh variation.js / variation.css]
+    F --> G[run_task.py apply]
+    G --> H[Variation cập nhật trên Optimizely]
 ```
 
 | Bước | Mô tả |
 |---|---|
+| **Setup** | Tạo/cấu hình experiment, activation, audience, metric, variation (theo section Workflow trong `.md`) |
 | **Prepare** | Lấy code hiện tại từ API, fetch DOM trang đích, tạo element-map |
 | **Sinh code** | Viết / chỉnh `variation.js` và `variation.css` theo yêu cầu task |
-| **Apply** | Đẩy JS/CSS lên variation qua Optimizely API |
+| **Apply** | Đẩy JS/CSS lên variation qua Optimizely API; publish nếu `publish: true` |
 
 ---
 
@@ -85,13 +87,16 @@ python3 run_task.py tasks/example-task.md prepare
 Tạo thư mục:
 
 ```
+tasks/                          # File import (.md, .xlsx) — nguồn task gốc
 artifacts/<experiment_id>/<variation_id>/
-├── task.md           # Bản copy task
 ├── dom.html          # HTML trang đích
 ├── element-map.md    # Gợi ý selector
 ├── variation.js      # Code JS hiện tại (hoặc placeholder)
-└── variation.css     # Code CSS hiện tại (hoặc placeholder)
+├── variation.css     # Code CSS hiện tại (hoặc placeholder)
+└── target-url.txt    # URL fetch DOM (nếu có)
 ```
+
+> `artifacts/` **không** chứa file `.md` task hay `.xlsx` — chỉ output kỹ thuật từ `prepare`.
 
 ### 3.3 Sinh / chỉnh code variation
 
@@ -102,11 +107,21 @@ Mở và chỉnh sửa:
 
 **Trước khi code**, đọc:
 
-1. `task.md` — yêu cầu chi tiết
+1. File task trong `tasks/` — yêu cầu chi tiết
 2. `element-map.md` — selector đề xuất + lý do
 3. `dom.html` — xác nhận cấu trúc HTML thực tế
 
 Chọn **đúng một element** mục tiêu. Comment đầu file nên ghi rõ target selector.
+
+**Scope class (bắt buộc):** `otp-{experiment_id}`
+
+| | Quy tắc |
+|---|---|
+| JS | Thêm `otp-{experiment_id}` lên block cha đang chỉnh |
+| CSS | Mọi selector bắt đầu từ `.otp-{experiment_id}` |
+| Mục đích | Tránh ảnh hưởng nội dung gốc hoặc vùng khác trên trang |
+
+Ví dụ experiment `6638823294107648` → class `otp-6638823294107648`.
 
 ### 3.4 Apply — đẩy lên Optimizely
 
@@ -126,23 +141,29 @@ In payload JSON mà không gọi PATCH.
 
 ## 4. Định dạng file task Markdown
 
-### 4.1 Frontmatter (bắt buộc)
+Xem đầy đủ: [TASK-WORKFLOW.md](./TASK-WORKFLOW.md).
+
+### 4.1 Frontmatter
 
 ```yaml
 ---
-experiment_id: 6532118247899136
-variation_id: 6390459791048704
+optimizely_project_id: 26750200786
+experiment_id:
+variation_id:
 publish: false
 ---
 ```
 
 | Trường | Bắt buộc | Mô tả |
 |---|---|---|
-| `experiment_id` | Có | ID experiment trên Optimizely |
-| `variation_id` | Có | ID variation cần sửa |
+| `optimizely_project_id` | Có* | Project Optimizely (*hoặc trong `.env`) |
+| `experiment_id` | Không | Để trống → `setup` tạo experiment mới |
+| `variation_id` | Không | Để trống → `setup` tạo/chọn variation |
 | `publish` | Không | `true` = apply + publish experiment; mặc định `false` |
 | `target_url` | Không | URL fetch DOM (nếu khác preview URL của variation) |
 | `device` | Không | `SP` / `MOBILE` = viewport mobile; mặc định desktop |
+
+File cần có section **Workflow** (activation, audience, metric, variation) trước phần mô tả task code.
 
 ### 4.2 Nội dung task (ví dụ đơn giản)
 
@@ -194,6 +215,8 @@ Copy `experiment_id` và `variation_id` vào frontmatter task.
 | Lệnh | Mục đích |
 |---|---|
 | `python3 excel_to_task.py <file.xlsx>` | Excel → Markdown |
+| `python3 run_task.py <file.md> setup` | Cấu hình experiment trên Optimizely |
+| `python3 run_task.py <file.md> setup --dry-run` | Xem kế hoạch setup, không ghi API |
 | `python3 run_task.py <file.md> prepare` | Fetch DOM + tạo artifacts |
 | `python3 run_task.py <file.md> apply` | Đẩy variation.js/css lên API |
 | `python3 run_task.py <file.md> apply --dry-run` | Xem payload, không ghi API |
@@ -241,7 +264,7 @@ Khuyến nghị: giữ `publish: false` khi dev/test; chỉ bật `true` khi đ�
 | Triệu chứng | Nguyên nhân / Cách xử lý |
 |---|---|
 | `variation.js và variation.css đều trống` | Chưa sinh code hoặc chỉ có comment — thêm code thực |
-| Element-map trỏ sai selector | Sửa task.md, chạy lại `prepare`; hoặc chỉnh code theo DOM thực tế |
+| Element-map trỏ sai selector | Sửa file `.md` trong `tasks/`, chạy lại `prepare`; hoặc chỉnh code theo DOM thực tế |
 | DOM fetch timeout | Thêm `target_url` ổn định hơn; kiểm tra mạng |
 | Thay đổi không hiện trên preview | Cache browser; kiểm tra đúng variation_id |
 | Apply OK nhưng mất code cũ | Tool **thay thế** toàn bộ `custom_code` / `custom_css` — backup trước nếu cần |

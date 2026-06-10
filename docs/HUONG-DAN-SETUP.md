@@ -159,11 +159,10 @@ Test API Optimizely/
 ├── .env                    # Token & ID (không commit)
 ├── .env.example            # Mẫu cấu hình
 ├── .venv/                  # Virtual environment
-├── tasks/                  # File task .md và .xlsx
-├── artifacts/              # Output prepare (gitignored)
+├── tasks/                  # File import (.md, .xlsx) — nguồn task gốc
+├── artifacts/              # Output prepare (gitignored, không có .md/.xlsx task)
 │   └── <experiment_id>/
 │       └── <variation_id>/
-│           ├── task.md
 │           ├── dom.html
 │           ├── element-map.md
 │           ├── variation.js

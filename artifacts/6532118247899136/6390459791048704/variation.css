@@ -1,8 +1,0 @@
-/**
- * Target: .contact .btn span
- * Lý do: Contact CTA — task example-task.md mục Target + Changes
- * Chỉ đổi background, giữ text/font/padding/border/link
- */
-.contact .btn span {
-  background-color: rgb(0, 255, 17) !important;
-}
