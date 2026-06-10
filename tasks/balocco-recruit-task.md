@@ -1,7 +1,7 @@
 ---
 optimizely_project_id: 26750200786
-experiment_id: 6638823294107648
-variation_id: 6058126328201216
+experiment_id:
+variation_id:
 publish: false
 target_url: https://www.balocco.info/recruit/
 device: SP
@@ -11,7 +11,7 @@ device: SP
 
 ## 1. Create Experiment
 
-Name: Test API (Create Experiment)
+Name: Test API (Create Experiment - 1)
 
 ## 2. Configure Activation
 

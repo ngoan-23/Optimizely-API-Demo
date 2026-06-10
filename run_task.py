@@ -87,6 +87,8 @@ def main() -> int:
             else:
                 print("SETUP_OK")
                 print_json(result)
+                if result.get("run_meta"):
+                    print(f"META: {result['run_meta']}")
             return 0
 
         experiment_id, variation_id = require_task_ids(task, action=args.action)

@@ -211,33 +211,48 @@ def overall_revenue_metric() -> dict:
     }
 
 
-def upsert_task_frontmatter(task_path: Path, updates: dict[str, str]) -> None:
-    text = task_path.read_text(encoding="utf-8")
-    meta, body = _parse_frontmatter(text)
+RUN_META_DIR = ARTIFACTS_DIR / "_meta"
 
-    if "optimizely_project_id" in updates and "OPTIMIZELY_PROJECT_ID" in meta:
-        meta.pop("OPTIMIZELY_PROJECT_ID", None)
 
-    for key, value in updates.items():
-        meta[key] = value
+def run_meta_path(task_path: Path) -> Path:
+    return RUN_META_DIR / f"{task_path.stem}.json"
 
-    ordered_keys = [
-        "optimizely_project_id",
-        "experiment_id",
-        "variation_id",
-        "publish",
-    ]
-    lines = ["---"]
-    seen: set[str] = set()
-    for key in ordered_keys:
-        if key in meta:
-            lines.append(f"{key}: {meta[key]}")
-            seen.add(key)
-    for key, value in meta.items():
-        if key not in seen:
-            lines.append(f"{key}: {value}")
-    lines.append("---")
-    task_path.write_text("\n".join(lines) + "\n\n" + body.lstrip("\n"), encoding="utf-8")
+
+def write_run_meta(task_path: Path, data: dict) -> Path:
+    """Persist setup IDs under artifacts/_meta/ — never modify tasks/*.md."""
+    RUN_META_DIR.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "source_task": str(task_path.resolve()),
+        **data,
+    }
+    path = run_meta_path(task_path)
+    path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return path
+
+
+def load_run_meta(task_path: Path) -> dict | None:
+    path = run_meta_path(task_path)
+    if not path.is_file():
+        return None
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return data if isinstance(data, dict) else None
+
+
+def resolve_task_ids(task: dict) -> dict:
+    """Merge frontmatter with artifacts/_meta/{task}.json when IDs are empty."""
+    run_meta = load_run_meta(task["task_path"])
+    if not run_meta:
+        return task
+
+    resolved = dict(task)
+    if resolved.get("experiment_id") is None and run_meta.get("experiment_id") is not None:
+        resolved["experiment_id"] = int(run_meta["experiment_id"])
+    if resolved.get("variation_id") is None and run_meta.get("variation_id") is not None:
+        resolved["variation_id"] = int(run_meta["variation_id"])
+    if resolved.get("project_id") is None and run_meta.get("project_id") is not None:
+        resolved["project_id"] = int(run_meta["project_id"])
+    resolved["run_meta"] = run_meta
+    return resolved
 
 
 def _post_resource(session: requests.Session, path: str, payload: dict) -> dict:
@@ -278,6 +293,7 @@ def parse_task_file(task_path: Path) -> dict:
 
 
 def require_task_ids(task: dict, *, action: str) -> tuple[int, int]:
+    task = resolve_task_ids(task)
     experiment_id = task.get("experiment_id")
     variation_id = task.get("variation_id")
     if experiment_id is None or variation_id is None:
@@ -286,9 +302,10 @@ def require_task_ids(task: dict, *, action: str) -> tuple[int, int]:
             missing.append("experiment_id")
         if variation_id is None:
             missing.append("variation_id")
+        meta_hint = run_meta_path(task["task_path"])
         raise ValueError(
-            f"Action '{action}' requires frontmatter: {', '.join(missing)}. "
-            "Run `setup` first or fill in the IDs."
+            f"Action '{action}' requires: {', '.join(missing)}. "
+            f"Run `setup` first (ghi vào {meta_hint}) hoặc điền trong frontmatter task."
         )
     return experiment_id, variation_id
 

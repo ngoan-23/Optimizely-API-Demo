@@ -13,7 +13,7 @@ from optimizely_client import (
     get_experiment_raw,
     overall_revenue_metric,
     update_experiment,
-    upsert_task_frontmatter,
+    write_run_meta,
     _get_paginated_list,
     _post_resource,
 )
@@ -533,13 +533,16 @@ def run_setup(
     )
     variation_id = variation["variation_id"]
 
-    upsert_task_frontmatter(
+    meta_path = write_run_meta(
         task_path,
         {
-            "optimizely_project_id": str(project_id),
-            "experiment_id": str(experiment_id),
-            "variation_id": str(variation_id),
-            "publish": "true" if task.get("publish") else "false",
+            "project_id": project_id,
+            "experiment_id": experiment_id,
+            "variation_id": variation_id,
+            "page_id": page_id,
+            "audience_id": audience_id,
+            "publish": task.get("publish", False),
+            "status": experiment.get("status"),
         },
     )
 
@@ -550,4 +553,5 @@ def run_setup(
         "page_id": page_id,
         "audience_id": audience_id,
         "status": experiment.get("status"),
+        "run_meta": str(meta_path),
     }

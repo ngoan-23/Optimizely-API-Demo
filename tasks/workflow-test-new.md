@@ -1,7 +1,7 @@
 ---
 optimizely_project_id: 26750200786
-experiment_id: 6600808700051456
-variation_id: 6678955260903424
+experiment_id:
+variation_id:
 publish: false
 ---
 

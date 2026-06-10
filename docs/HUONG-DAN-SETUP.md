@@ -139,7 +139,7 @@ Ghi lại `experiment_id` và `variation_id` cần dùng cho task.
 ### 7.4 Thử prepare (tùy chọn)
 
 ```bash
-python3 run_task.py tasks/example-task.md prepare
+python3 run_task.py tasks/balocco-recruit-task-1.md prepare
 ```
 
 Thành công sẽ in:
@@ -160,7 +160,8 @@ Test API Optimizely/
 ├── .env.example            # Mẫu cấu hình
 ├── .venv/                  # Virtual environment
 ├── tasks/                  # File import (.md, .xlsx) — nguồn task gốc
-├── artifacts/              # Output prepare (gitignored, không có .md/.xlsx task)
+├── artifacts/              # Output prepare/setup (gitignored)
+│   ├── _meta/              # ID experiment/variation sau setup
 │   └── <experiment_id>/
 │       └── <variation_id>/
 │           ├── dom.html

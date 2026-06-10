@@ -1,6 +1,6 @@
 # Hướng dẫn Sử dụng — Optimizely Task Automation
 
-Tài liệu mô tả cách tạo task, chạy workflow prepare → sinh code → apply lên Optimizely.
+Tài liệu mô tả cách tạo task, chạy workflow **setup** (nếu cần) → **prepare** → sinh code → **apply** lên Optimizely.
 
 > **Điều kiện tiên quyết:** Đã hoàn tất setup theo [HUONG-DAN-SETUP.md](./HUONG-DAN-SETUP.md).
 
@@ -17,7 +17,8 @@ flowchart TD
     A[Tạo task .md] --> B{experiment_id trống?}
     B -->|Có| C[run_task.py setup]
     B -->|Không| D[run_task.py prepare]
-    C --> D
+    C --> C1[Ghi ID vào artifacts/_meta/]
+    C1 --> D
     D --> E[Đọc dom.html + element-map.md]
     E --> F[Sinh variation.js / variation.css]
     F --> G[run_task.py apply]
@@ -26,10 +27,12 @@ flowchart TD
 
 | Bước | Mô tả |
 |---|---|
-| **Setup** | Tạo/cấu hình experiment, activation, audience, metric, variation (theo section Workflow trong `.md`) |
+| **Setup** | Tạo/cấu hình experiment, activation (page), audience, metric, variation — theo section **Workflow** trong `.md` |
 | **Prepare** | Lấy code hiện tại từ API, fetch DOM trang đích, tạo element-map |
 | **Sinh code** | Viết / chỉnh `variation.js` và `variation.css` theo yêu cầu task |
 | **Apply** | Đẩy JS/CSS lên variation qua Optimizely API; publish nếu `publish: true` |
+
+> **Lưu ý:** Sau `setup`, `experiment_id` và `variation_id` được ghi vào `artifacts/_meta/<tên-task>.json`. File `tasks/*.md` **không bị sửa** — `prepare` / `apply` tự đọc ID từ `_meta` khi frontmatter để trống.
 
 ---
 
@@ -48,10 +51,11 @@ flowchart TD
 
 ### Luồng B — Từ file Markdown tự viết
 
-1. Tạo hoặc copy mẫu từ `tasks/example-task.md`
-2. Điền frontmatter (`experiment_id`, `variation_id`, …)
-3. **Kéo hoặc @ file `.md`** vào chat
-4. Agent tự chạy toàn bộ workflow
+1. Tạo hoặc copy mẫu từ `tasks/balocco-recruit-task.md` hoặc `tasks/workflow-test-new.md`
+2. Điền frontmatter và section **Workflow** (xem mục 4)
+3. Để trống `experiment_id` / `variation_id` nếu muốn tạo experiment mới
+4. **Kéo hoặc @ file `.md`** vào chat
+5. Agent tự: `setup` (nếu cần) → `prepare` → sinh code → `apply`
 
 > Với Cursor, **không cần** tự gõ lệnh terminal — Agent sẽ chạy giúp.
 
@@ -59,14 +63,47 @@ flowchart TD
 
 ## 3. Cách dùng qua Terminal (thủ công)
 
+### 3.0 Setup — tạo experiment mới (khi chưa có ID)
+
+Chạy khi `experiment_id` hoặc `variation_id` trong frontmatter **để trống** và file có section **Workflow**:
+
+```bash
+python3 run_task.py tasks/balocco-recruit-task-1.md setup
+```
+
+Xem kế hoạch trước khi gọi API:
+
+```bash
+python3 run_task.py tasks/balocco-recruit-task-1.md setup --dry-run
+```
+
+Kết quả thành công:
+
+```
+SETUP_OK
+experiment_id=5243165242818560
+variation_id=5592536471830528
+meta=artifacts/_meta/balocco-recruit-task-1.json
+```
+
+Script sẽ (tùy cấu hình Workflow):
+
+| Section Workflow | Hành động API |
+|---|---|
+| 1. Create Experiment | POST `/experiments` — tạo experiment mới (Original + Variation #1) |
+| 2. Configure Activation | Dùng page có sẵn (`Mode: existing`) hoặc tạo page mới (`Mode: new`) |
+| 3. Configure Audiences | Dùng audience có sẵn hoặc tạo Custom Javascript audience |
+| 4. Create Metrics | Gắn metric Overall Revenue |
+| 5. Create or Update Variations | Chọn/tạo variation theo tên trong Workflow |
+
 ### 3.1 Convert Excel → Markdown
 
 ```bash
 source .venv/bin/activate
-python3 excel_to_task.py tasks/disney-accordion.xlsx
+python3 excel_to_task.py tasks/my-spec.xlsx
 ```
 
-Output: `tasks/disney-accordion.md` (cùng tên với Excel).
+Output: `tasks/my-spec.md` (cùng tên với Excel).
 
 **Sheet Excel được đọc:**
 
@@ -81,22 +118,26 @@ Duyệt file `.md` trước khi chạy bước tiếp.
 ### 3.2 Prepare — lấy DOM và context
 
 ```bash
-python3 run_task.py tasks/example-task.md prepare
+python3 run_task.py tasks/balocco-recruit-task-1.md prepare
 ```
 
 Tạo thư mục:
 
 ```
 tasks/                          # File import (.md, .xlsx) — nguồn task gốc
-artifacts/<experiment_id>/<variation_id>/
-├── dom.html          # HTML trang đích
-├── element-map.md    # Gợi ý selector
-├── variation.js      # Code JS hiện tại (hoặc placeholder)
-├── variation.css     # Code CSS hiện tại (hoặc placeholder)
-└── target-url.txt    # URL fetch DOM (nếu có)
+artifacts/
+├── _meta/
+│   └── balocco-recruit-task-1.json   # ID sau setup (experiment_id, variation_id, …)
+└── <experiment_id>/<variation_id>/
+    ├── dom.html          # HTML trang đích
+    ├── element-map.md    # Gợi ý selector
+    ├── variation.js      # Code JS hiện tại (hoặc placeholder)
+    ├── variation.css     # Code CSS hiện tại (hoặc placeholder)
+    └── target-url.txt    # URL fetch DOM (nếu có)
 ```
 
-> `artifacts/` **không** chứa file `.md` task hay `.xlsx` — chỉ output kỹ thuật từ `prepare`.
+> `artifacts/` **không** chứa file `.md` task hay `.xlsx` — chỉ output kỹ thuật từ `prepare` / `setup`.
+> `artifacts/_meta/` — ID experiment/variation sau `setup` (file `tasks/` **không bị sửa**).
 
 ### 3.3 Sinh / chỉnh code variation
 
@@ -126,13 +167,13 @@ Ví dụ experiment `6638823294107648` → class `otp-6638823294107648`.
 ### 3.4 Apply — đẩy lên Optimizely
 
 ```bash
-python3 run_task.py tasks/example-task.md apply
+python3 run_task.py tasks/balocco-recruit-task-1.md apply
 ```
 
 Kiểm tra trước khi apply thật (không ghi API):
 
 ```bash
-python3 run_task.py tasks/example-task.md apply --dry-run
+python3 run_task.py tasks/balocco-recruit-task-1.md apply --dry-run
 ```
 
 In payload JSON mà không gọi PATCH.
@@ -151,6 +192,8 @@ optimizely_project_id: 26750200786
 experiment_id:
 variation_id:
 publish: false
+target_url: https://www.balocco.info/recruit/
+device: SP
 ---
 ```
 
@@ -165,31 +208,67 @@ publish: false
 
 File cần có section **Workflow** (activation, audience, metric, variation) trước phần mô tả task code.
 
-### 4.2 Nội dung task (ví dụ đơn giản)
+### 4.2 Section Workflow (tạo experiment mới)
 
-Xem `tasks/example-task.md`:
+Xem `tasks/balocco-recruit-task.md` — mẫu đầy đủ với activation/audience **mới**:
 
 ```markdown
-# Task: Update Contact CTA
+# Workflow
 
-Target:
-- `.contact .btn span`
+## 1. Create Experiment
 
-Changes:
-- Background: rgb(0, 255, 17)
-- Text: Keep existing
+Name: Test API (Create Experiment - 1)
 
-Constraints:
-- Only modify the Contact CTA.
-- Prefer CSS patch.
+## 2. Configure Activation
 
-Success:
-- CTA displays correctly on desktop and mobile.
+Mode: new
+Name: 採用ページ
+Target URL: https://www.balocco.info/recruit/
+
+## 3. Configure Audiences
+
+Mode: new
+Name: SP（1080px未満）
+Type: Custom Javascript
+Condition:
+screen.width < 1080
+
+## 4. Create Metrics
+
+Type: Overall Revenue
+
+## 5. Create or Update Variations
+
+Variation name: Variation #1
+
+---
+
+# Task: Balocco Recruit Page
+...
 ```
 
-### 4.3 Task từ Excel (chi tiết hơn)
+Dùng `Mode: existing` + `Name: ...` khi page/audience đã có sẵn trên Optimizely (xem `tasks/balocco-recruit-task-1.md`).
 
-Xem `tasks/disney-accordion.md` — có đầy đủ section: tóm tắt, trang đích, vị trí DOM, element, hành vi, ràng buộc.
+### 4.3 Nội dung task (phần code)
+
+Phần sau dấu `---` hoặc heading `# Task:` mô tả thay đổi JS/CSS. Ví dụ accordion trong `tasks/balocco-recruit-task-1.md`:
+
+```markdown
+## Variation #1
+
+### Target
+
+The 5th `section.content__wrapper` on the page.
+
+### Requirements
+
+- For each `<h3 class="content__subhead">`, convert it into an accordion header.
+- All accordions collapsed by default.
+```
+
+### 4.4 Task từ Excel (chi tiết hơn)
+
+`excel_to_task.py` tự sinh section Workflow + nội dung task. Sau convert, duyệt file `.md` trước khi chạy `setup` / `prepare`.
 
 ---
 
@@ -206,7 +285,12 @@ python3 list_projects.py --project-id <PROJECT_ID>
 python3 list_projects.py --experiment-id <EXPERIMENT_ID>
 ```
 
-Copy `experiment_id` và `variation_id` vào frontmatter task.
+Có hai cách dùng ID:
+
+| Cách | Khi nào dùng |
+|---|---|
+| Để trống frontmatter + chạy `setup` | Tạo experiment mới — ID lưu vào `artifacts/_meta/` |
+| Điền `experiment_id` / `variation_id` trong frontmatter | Experiment đã có — bỏ qua `setup`, chạy thẳng `prepare` → `apply` |
 
 ---
 
@@ -273,37 +357,44 @@ Khuyến nghị: giữ `publish: false` khi dev/test; chỉ bật `true` khi đ�
 
 ## 11. Ví dụ end-to-end
 
-### Ví dụ 1 — Task CSS đơn giản
+### Ví dụ 1 — Tạo experiment mới + accordion (Balocco)
 
 ```bash
-# 1. Dùng sẵn tasks/example-task.md
-python3 run_task.py tasks/example-task.md prepare
+# 1. File tasks/balocco-recruit-task-1.md — experiment_id để trống
+python3 run_task.py tasks/balocco-recruit-task-1.md setup
+# → experiment_id=5243165242818560, meta trong artifacts/_meta/
 
-# 2. Sửa artifacts/.../variation.css (đổi background CTA)
+python3 run_task.py tasks/balocco-recruit-task-1.md prepare
+
+# 2. Sinh variation.js (accordion) + variation.css với scope otp-5243165242818560
 # 3. Apply
-python3 run_task.py tasks/example-task.md apply
+python3 run_task.py tasks/balocco-recruit-task-1.md apply
 ```
 
-### Ví dụ 2 — Task từ Excel (accordion)
+### Ví dụ 2 — Experiment đã có — chỉ cập nhật code
 
 ```bash
-# 1. Convert
-python3 excel_to_task.py tasks/disney-accordion.xlsx
-
-# 2. Duyệt tasks/disney-accordion.md
-
-# 3. Prepare
-python3 run_task.py tasks/disney-accordion.md prepare
-
-# 4. Sinh variation.js (accordion logic) + variation.css
-# 5. Apply
-python3 run_task.py tasks/disney-accordion.md apply
+# tasks/balocco-recruit-otp-scope-update.md — đã có experiment_id trong frontmatter
+python3 run_task.py tasks/balocco-recruit-otp-scope-update.md prepare
+# Sửa variation.js / variation.css
+python3 run_task.py tasks/balocco-recruit-otp-scope-update.md apply
 ```
 
-### Ví dụ 3 — Chỉ dùng Cursor
+### Ví dụ 3 — Task từ Excel
 
-1. Kéo `tasks/disney-accordion.xlsx` → duyệt `.md` được tạo
-2. Kéo `tasks/disney-accordion.md` → Agent xử lý hết
+```bash
+python3 excel_to_task.py tasks/my-spec.xlsx
+# Duyệt tasks/my-spec.md
+python3 run_task.py tasks/my-spec.md setup    # nếu chưa có ID
+python3 run_task.py tasks/my-spec.md prepare
+# Sinh code → apply
+python3 run_task.py tasks/my-spec.md apply
+```
+
+### Ví dụ 4 — Chỉ dùng Cursor
+
+1. Kéo `tasks/balocco-recruit-task-1.md` → Agent tự `setup` → `prepare` → sinh code → `apply`
+2. Hoặc kéo `.xlsx` → duyệt `.md` → kéo lại `.md` để chạy workflow
 
 ---
 
@@ -311,9 +402,11 @@ python3 run_task.py tasks/disney-accordion.md apply
 
 | File | Mô tả |
 |---|---|
-| `tasks/example-task.md` | Task đơn giản — đổi màu CTA |
-| `tasks/disney-accordion.md` | Task phức tạp — accordion từ Excel |
-| `tasks/example-task.xlsx` | Mẫu Excel (nếu có) |
+| `tasks/balocco-recruit-task.md` | Workflow đầy đủ — tạo activation/audience mới |
+| `tasks/balocco-recruit-task-1.md` | Tạo experiment mới — dùng page/audience có sẵn |
+| `tasks/balocco-recruit-otp-scope-update.md` | Cập nhật code trên experiment đã có |
+| `tasks/workflow-test-new.md` | Mẫu Workflow tối giản (placeholder) |
+| `docs/TASK-WORKFLOW.md` | Đặc tả định dạng task |
 | `.env.example` | Mẫu cấu hình môi trường |
 
 ---
@@ -321,5 +414,7 @@ python3 run_task.py tasks/disney-accordion.md apply
 ## 13. Tài liệu liên quan
 
 - [HUONG-DAN-SETUP.md](./HUONG-DAN-SETUP.md) — Cài đặt môi trường
+- [TASK-WORKFLOW.md](./TASK-WORKFLOW.md) — Đặc tả định dạng task + Workflow
+- [BAO-CAO-OPTIMIZELY-AI.md](./BAO-CAO-OPTIMIZELY-AI.md) — Báo cáo kết quả PoC
 - [Optimizely REST API](https://docs.developers.optimizely.com/web-experimentation/docs/rest-api-getting-started)
 - Rule Cursor: `.cursor/rules/optimizely-task.mdc`, `optimizely-excel.mdc`

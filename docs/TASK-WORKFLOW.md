@@ -102,7 +102,9 @@ Tránh style/selector global để không ảnh hưởng nội dung gốc hoặc
 | Sinh code | (Agent / thủ công) | Viết `variation.js` / `variation.css` |
 | Apply | `python3 run_task.py <file.md> apply` | Đẩy code lên Optimizely; publish nếu `publish: true` |
 
-Sau `setup`, script tự ghi `experiment_id` và `variation_id` vào frontmatter.
+Sau `setup`, script ghi `experiment_id` và `variation_id` vào `artifacts/_meta/<tên-task>.json`.
+
+**Quan trọng:** File trong `tasks/` là **read-only** khi chạy workflow — không tự sửa frontmatter. Bạn có thể điền ID thủ công trong `.md` nếu muốn, hoặc để trống và dùng `_meta` sau `setup`.
 
 ### Publish
 
